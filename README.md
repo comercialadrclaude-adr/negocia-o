@@ -26,7 +26,7 @@ Os quatro painéis de baixo ocupam a largura toda, um embaixo do outro, nessa or
 ## Como usar
 
 1. Abra o painel no **Chrome ou no Edge** (só eles deixam uma página ler uma pasta do computador).
-2. **Conectar pasta** e escolha a pasta com as planilhas (a do OneDrive serve; subpastas são lidas):
+2. A pasta é conectada uma vez na Central de links; o painel acha nela a pasta **Negociação** (subpastas são lidas):
    - arquivos de **atividades** (aba `Page 1`), com as colunas `Recurso`, `Matrícula`, `Código/Descrição`,
      `Data`, `Negociou O Débito?`, `Valor Total dos Débitos` e `Body Adicional Executado`
      (opcionais: `ID da Atividade`, `Cidade`, `Motivo de Não Execução - Cobrança/Normal`);
@@ -37,7 +37,7 @@ Os quatro painéis de baixo ocupam a largura toda, um embaixo do outro, nessa or
    subpastas; os demais (por exemplo `Termos de Janeiro a Agosto.xlsx`) são ignorados sem nem serem abertos e
    aparecem no resumo da leitura. Dentro de cada arquivo, a aba é reconhecida pelas colunas. Os `.csv` só são
    lidos quando "Arrecadação" aparece no nome do arquivo ou de uma pasta do caminho.
-3. Nas próximas vezes ele lembra da pasta, relê só o que mudou e confere a pasta sozinho a cada 60 s.
+3. Nas próximas vezes ele abre a pasta sozinho, relê só o que mudou e confere a pasta sozinho a cada 60 s.
 4. Outro navegador? Use **Importar arquivos** e escolha os arquivos (`.xlsx` e `.csv`) (sem acompanhamento automático); aí vale o que
    você escolheu, qualquer que seja o nome.
 
@@ -47,6 +47,16 @@ rodapé. Na tela só aparece aviso quando algo pede ação, como a falta do arqu
 Os resultados lidos ficam guardados **no navegador** (só as colunas usadas) para não reler tudo; o botão
 *Apagar dados gravados neste navegador* limpa isso. A base real nunca vai para o repositório
 (`.gitignore` bloqueia `.xlsx` e `.csv`).
+
+## Pasta conectada na Central de links
+
+O painel não tem botão de conectar pasta. A pasta é conectada uma vez, na [Central de links](https://comercialadrclaude-adr.github.io/Central-Comercial/), e vale para todos os painéis do mesmo endereço (Chrome ou Edge).
+
+- **Onde fica:** IndexedDB `aguas_central_pasta` (versão 1), loja `pasta`, chave `raiz`. Não mude esses nomes. A pasta que o painel guardava antes só é usada quando a Central não tem nenhuma.
+- **Qual pasta é lida:** a subpasta com "Negociação" ou "Negociações" no nome. A busca olha só o nome das pastas, até 3 níveis abaixo da conectada, e ignora as que começam com ponto. Sem achar, lê a pasta toda.
+- **Permissão:** com "Permitir em todas as visitas" a pasta abre sozinha. Sem isso, aparece o botão "Carregar a pasta", e o primeiro clique em qualquer lugar também carrega.
+- **Data embaixo do nome:** a data de modificação do arquivo mais recente entre os carregados.
+- **Código:** `lib/pasta-do-painel.js`, igual em todos os repositórios de painéis (`lib/pasta-central.ts` só dá os tipos). Ao mudar, copie para os outros.
 
 ## Regras iguais às do Power BI
 
