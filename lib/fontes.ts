@@ -27,11 +27,6 @@ interface ArquivoHandle {
   getFile(): Promise<File>;
 }
 
-export type JanelaComPicker = Window & {
-  showDirectoryPicker?: (opts?: { id?: string; mode?: "read" | "readwrite" }) => Promise<PastaHandle>;
-};
-
-export const temPicker = (): boolean => typeof window !== "undefined" && typeof (window as JanelaComPicker).showDirectoryPicker === "function";
 export const temIdb = (): boolean => typeof indexedDB !== "undefined";
 
 /* ------------------------------------------------------------------ */

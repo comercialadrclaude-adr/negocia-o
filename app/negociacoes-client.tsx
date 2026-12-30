@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { CircleCheck, FolderOpen, Handshake, Info, RefreshCw, Trash2, TriangleAlert, Upload, X } from "lucide-react";
+import { CircleCheck, Handshake, Info, RefreshCw, Trash2, TriangleAlert, Upload, X } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -21,13 +21,12 @@ import {
   idb,
   listarPasta,
   temIdb,
-  temPicker,
   type Entrada,
-  type JanelaComPicker,
   type PastaHandle,
 } from "@/lib/fontes";
 import { SEM_CLUSTER, calcular } from "@/lib/medidas";
 import { detalhesDaCarga, mensagemDaCarga, type Aviso, type Detalhes } from "@/lib/mensagens";
+import { PastaDoPainel, type DataArquivo, type Ligacao } from "@/lib/pasta-central";
 import type { Filtros, Medidas, Modelo, ResultadoArquivo } from "@/lib/tipos";
 import { cn } from "@/lib/utils";
 
@@ -127,6 +126,8 @@ export default function NegociacoesClient() {
   const [detalhes, setDetalhes] = useState<Detalhes | null>(null);
   const [carregando, setCarregando] = useState(false);
   const [fonte, setFonte] = useState<Fonte | null>(null);
+  const [pastaAchada, setPastaAchada] = useState("");
+  const [dataDados, setDataDados] = useState<DataArquivo | null>(null);
   const [leituraEm, setLeituraEm] = useState<Date | null>(null);
   const [verificadaEm, setVerificadaEm] = useState<Date | null>(null);
   const gravacao = useSyncExternalStore(semAssinatura, temIdb, () => false);
@@ -137,7 +138,6 @@ export default function NegociacoesClient() {
   const modeloRef = useRef<Modelo | null>(null);
   const fonteRef = useRef<Fonte | null>(null);
   const inpArquivos = useRef<HTMLInputElement>(null);
-  const inpPasta = useRef<HTMLInputElement>(null);
   const ultimoProgresso = useRef(0);
 
   useEffect(() => {
@@ -185,6 +185,7 @@ export default function NegociacoesClient() {
         setFiltros((f) => sanitizarFiltros(f, novo.opcoes, modeloRef.current === null));
         setModelo(novo);
         setLeituraEm(new Date());
+        setDataDados(PastaDoPainel.maisRecente([...rel.atividades, ...rel.clusters, ...rel.arrecadacoes].map((r) => ({ nome: r.name ?? "", modificado: r.lastModified ?? 0 }))));
         setDetalhes(detalhesDaCarga(rel, { auto }));
       }
       // Sem mudança na pasta: o aviso que já está na tela (um problema da última leitura) continua, menos o de progresso.
@@ -217,56 +218,57 @@ export default function NegociacoesClient() {
         }
         await carregar(await listarPasta(f.handle), auto, f.nome, true);
       } catch (err) {
-        setAviso({ kind: "error", title: "Não foi possível ler a pasta", detail: amigavel(err) + (modeloRef.current ? " A base anterior foi mantida." : "") });
+        setAviso({ kind: "error", title: "Não foi possível ler a pasta", detail: (PastaDoPainel.sumiu(err) ? PastaDoPainel.TEXTOS.sumiu(f.nome) : amigavel(err)) + (modeloRef.current ? " A base anterior foi mantida." : "") });
       }
     },
     [carregar]
   );
 
-  const conectarPasta = useCallback(async () => {
-    const janela = window as JanelaComPicker;
-    if (janela.showDirectoryPicker) {
-      let handle: PastaHandle;
-      try {
-        handle = await janela.showDirectoryPicker({ id: "negociacoes-interior", mode: "read" });
-      } catch (err) {
-        if (err instanceof Error && err.name === "AbortError") return;
-        setAviso({ kind: "error", title: "Não foi possível abrir o seletor de pasta", detail: err instanceof Error ? err.message : String(err) });
-        return;
-      }
-      const nova: Fonte = { kind: "pasta", modo: "handle", nome: handle.name, handle };
-      setFonte(nova);
-      assinatura.current = "";
-      if (temIdb()) idb.set("pasta", handle).catch(() => undefined);
-      await lerPasta(nova, false);
-    } else {
-      inpPasta.current?.click();
-    }
+  // A pasta é conectada na Central de links e vale para todos os painéis; aqui só se acha a subpasta "Negociação".
+  // Ao abrir: lê a pasta sozinho; sem a permissão salva, lê no primeiro clique na página.
+  const pastaCentral = useRef<Ligacao | null>(null);
+  useEffect(() => {
+    const ligacao = PastaDoPainel.liga<PastaHandle>({
+      painel: "negociacao",
+      reserva: () => (temIdb() ? idb.get<PastaHandle>("pasta") : Promise.resolve(null)),
+      estado: ({ tipo, texto, nome }) => {
+        const central = { label: "Abrir a Central de links", run: () => window.location.assign(PastaDoPainel.CENTRAL) };
+        const carregarPasta = { label: `▶ Carregar a pasta “${nome}”`, run: () => void ligacao.carregar() };
+        if (tipo === "sem-pasta") setAviso({ kind: "info", title: texto.slice(0, texto.indexOf(".") + 1), detail: texto.slice(texto.indexOf(".") + 2), actions: [central] });
+        else if (tipo === "sem-navegador") setAviso({ kind: "warning", title: "Use o Chrome ou o Edge", detail: texto });
+        else if (tipo === "clique")
+          setAviso({
+            kind: "info",
+            title: `Pasta “${nome}” conectada na Central de links`,
+            detail: "O navegador pede um clique para liberar a leitura. Escolha “Permitir em todas as visitas” e ela abre sozinha nas próximas vezes.",
+            actions: [carregarPasta],
+          });
+        else if (tipo === "erro") setAviso({ kind: "error", title: "Não foi possível ler a pasta", detail: texto, actions: [carregarPasta, central] });
+        else if (tipo === "lendo") {
+          setPastaAchada("");
+          setAviso({ kind: "info", title: texto, progress: 0 });
+        } else if (tipo === "achou" || tipo === "nao-achou") {
+          setPastaAchada(texto);
+          setAviso({ kind: "info", title: texto, progress: 0 });
+        }
+      },
+      ler: async ({ pasta }) => {
+        const nova: Fonte = { kind: "pasta", modo: "handle", nome: pasta.name, handle: pasta };
+        setFonte(nova);
+        await lerPasta(nova, false);
+      },
+    });
+    pastaCentral.current = ligacao;
+    void ligacao.iniciar();
   }, [lerPasta]);
 
   const atualizar = useCallback(() => {
     const f = fonteRef.current;
-    if (!f) return void conectarPasta();
-    if (f.modo === "handle") return void lerPasta(f, false);
-    if (f.kind === "pasta") {
-      setAviso({ kind: "info", title: "Selecione a pasta novamente", detail: "Este navegador não mantém acesso contínuo à pasta. Escolha-a de novo para reler os arquivos." });
-      inpPasta.current?.click();
-    } else {
-      setAviso({ kind: "info", title: "Selecione os arquivos novamente", detail: "A importação manual não monitora os arquivos. Selecione-os de novo para reler." });
-      inpArquivos.current?.click();
-    }
-  }, [conectarPasta, lerPasta]);
+    if (!f || f.modo === "handle") return void pastaCentral.current?.carregar();
+    setAviso({ kind: "info", title: "Selecione os arquivos novamente", detail: "A importação manual não monitora os arquivos. Selecione-os de novo para reler." });
+    inpArquivos.current?.click();
+  }, []);
 
-  const aoEscolherPasta = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const arquivos = e.target.files;
-    if (!arquivos || !arquivos.length) return;
-    const primeiro = (arquivos[0] as File & { webkitRelativePath?: string }).webkitRelativePath || "";
-    const nova: Fonte = { kind: "pasta", modo: "input", nome: primeiro.split("/")[0] || "pasta selecionada", entradas: entradasDeArquivos(arquivos) };
-    setFonte(nova);
-    assinatura.current = "";
-    void carregar(nova.entradas as Entrada[], false, nova.nome, true);
-    e.target.value = "";
-  };
   const aoEscolherArquivos = (e: React.ChangeEvent<HTMLInputElement>) => {
     const arquivos = e.target.files;
     if (!arquivos || !arquivos.length) return;
@@ -281,41 +283,6 @@ export default function NegociacoesClient() {
     void carregar(nova.entradas as Entrada[], false, nova.nome, false);
     e.target.value = "";
   };
-
-  // Ao abrir: volta para a última pasta usada (se o navegador ainda lembrar da permissão).
-  useEffect(() => {
-    if (!temPicker() || !temIdb()) return;
-    let vivo = true;
-    (async () => {
-      let handle: PastaHandle | undefined;
-      try {
-        handle = await idb.get<PastaHandle>("pasta");
-      } catch {
-        return;
-      }
-      if (!handle || !vivo || fonteRef.current) return;
-      const f: Fonte = { kind: "pasta", modo: "handle", nome: handle.name, handle };
-      setFonte(f);
-      let perm: PermissionState = "prompt";
-      try {
-        perm = await handle.queryPermission({ mode: "read" });
-      } catch {
-        /* ignora */
-      }
-      if (perm === "granted") await lerPasta(f, false);
-      else {
-        setAviso({
-          kind: "info",
-          title: `Última pasta usada: "${handle.name}"`,
-          detail: "Autorize a leitura para carregar os arquivos novamente.",
-          actions: [{ label: "Reconectar pasta", run: () => void lerPasta(f, false) }],
-        });
-      }
-    })();
-    return () => {
-      vivo = false;
-    };
-  }, [lerPasta]);
 
   // Leitura periódica (60 s) apenas com a página visível e acesso contínuo autorizado.
   useEffect(() => {
@@ -356,7 +323,6 @@ export default function NegociacoesClient() {
   return (
     <div className="min-h-screen bg-background text-foreground">
       <input ref={inpArquivos} type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" multiple hidden data-entrada="arquivos" onChange={aoEscolherArquivos} />
-      <input ref={inpPasta} type="file" multiple hidden data-entrada="pasta" onChange={aoEscolherPasta} {...({ webkitdirectory: "", directory: "" } as React.InputHTMLAttributes<HTMLInputElement>)} />
 
       <header className="border-b border-white/10 bg-gradient-to-r from-marca-media to-marca-escura text-white">
         <div className="mx-auto flex max-w-[1500px] flex-col gap-4 px-3 py-4 sm:px-5 sm:py-5 lg:px-8 xl:flex-row xl:items-center xl:justify-between">
@@ -364,7 +330,14 @@ export default function NegociacoesClient() {
             <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-white/25 bg-white/10 sm:size-12 sm:rounded-2xl">
               <Handshake className="size-6 text-white" />
             </div>
-            <h1 className="text-[clamp(1.25rem,2.6vw,1.75rem)] leading-tight font-bold tracking-tight">Negociação</h1>
+            <div className="min-w-0">
+              <h1 className="text-[clamp(1.25rem,2.6vw,1.75rem)] leading-tight font-bold tracking-tight">Negociação</h1>
+              {dataDados ? (
+                <p id="dadosAtualizados" className="text-xs font-semibold text-white/85 tabular-nums" title={`Arquivo mais recente carregado: ${dataDados.nome}`}>
+                  {PastaDoPainel.textoData(dataDados.quando)}
+                </p>
+              ) : null}
+            </div>
           </div>
           <div className="grid w-full min-w-0 grid-cols-1 gap-2 sm:grid-cols-2 xl:flex xl:w-auto xl:flex-wrap xl:items-center">
             <div className="mr-2 min-w-0 text-xs text-white/60">
@@ -374,26 +347,16 @@ export default function NegociacoesClient() {
             <Button
               data-acao="pasta"
               className="w-full bg-white whitespace-nowrap text-marca-escura hover:bg-marca-suave xl:w-auto"
-              onClick={() => void (fonte?.modo === "handle" || temDados ? atualizar() : conectarPasta())}
+              data-pasta-atualizar=""
+              onClick={atualizar}
               disabled={carregando}
             >
-              {carregando ? <RefreshCw className="animate-spin" /> : fonte || temDados ? <RefreshCw /> : <FolderOpen />}
-              {carregando ? "Lendo…" : fonte || temDados ? "Atualizar" : "Conectar pasta"}
+              <RefreshCw className={carregando ? "animate-spin" : undefined} />
+              {carregando ? "Lendo…" : "Atualizar"}
             </Button>
-            {fonte ? (
-              <Button
-                data-acao="trocar-pasta"
-                variant="outline"
-                className="w-full border-white/25 bg-white/10 whitespace-nowrap text-white hover:bg-white/20 hover:text-white xl:w-auto"
-                onClick={() => void conectarPasta()}
-                disabled={carregando}
-              >
-                <FolderOpen />
-                Trocar pasta
-              </Button>
-            ) : null}
             <Button
               data-acao="importar"
+              data-pasta-ignora=""
               variant="outline"
               className="w-full border-white/25 bg-white/10 whitespace-nowrap text-white hover:bg-white/20 hover:text-white xl:w-auto"
               onClick={() => inpArquivos.current?.click()}
@@ -471,28 +434,28 @@ export default function NegociacoesClient() {
                 aoAlternar={(id, abre) => setAberto((a) => ({ ...a, [id]: abre }))}
               />
             ) : (
-              <Vazio texto={temDados ? "Sem negociações neste filtro." : "Conecte a pasta para ver os dados."} />
+              <Vazio texto={temDados ? "Sem negociações neste filtro." : "Carregue a pasta para ver os dados."} />
             )}
           </Painel>
           <Painel id="top10" titulo="Top 10 Negociações">
             {visao && visao.top10.linhas.length ? (
               <TopGrafico linhas={visao.top10.linhas} total={visao.top10.total} temArr={temArr} />
             ) : (
-              <Vazio texto={temDados ? "Sem negociações neste filtro." : "Conecte a pasta para ver os dados."} />
+              <Vazio texto={temDados ? "Sem negociações neste filtro." : "Carregue a pasta para ver os dados."} />
             )}
           </Painel>
           <Painel id="cidade" titulo="Negociação x Cidade">
             {visao && visao.cidades.linhas.length ? (
               <CidadeGrafico linhas={visao.cidades.linhas} total={visao.cidades.total} temArr={temArr} />
             ) : (
-              <Vazio texto={temDados ? "Sem negociações neste filtro." : "Conecte a pasta para ver os dados."} />
+              <Vazio texto={temDados ? "Sem negociações neste filtro." : "Carregue a pasta para ver os dados."} />
             )}
           </Painel>
           <Painel id="motivo" titulo="Motivo da não Execução">
             {visao && visao.motivos.length ? (
               <MotivoChart linhas={visao.motivos} />
             ) : (
-              <Vazio texto={temDados ? "Nenhum motivo de não execução neste filtro." : "Conecte a pasta para ver os dados."} />
+              <Vazio texto={temDados ? "Nenhum motivo de não execução neste filtro." : "Carregue a pasta para ver os dados."} />
             )}
           </Painel>
         </section>
@@ -502,6 +465,7 @@ export default function NegociacoesClient() {
             {fonte ? (
               <>
                 Fonte: <strong className="font-semibold text-foreground">{fonte.nome}</strong>
+                {fonte.modo === "handle" && pastaAchada ? ` · ${pastaAchada}` : ""}
                 {leituraEm ? ` · lida às ${hhmmss(leituraEm)}` : ""}
                 {fonte.modo === "handle" && verificadaEm ? ` · verificada às ${hhmmss(verificadaEm)}` : ""}
               </>

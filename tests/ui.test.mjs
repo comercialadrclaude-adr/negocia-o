@@ -82,22 +82,49 @@ async function carregarPrintComArrecadacao(page) {
   await page.setInputFiles('input[data-entrada="arquivos"]', [...arquivosDoPrint(), ...arquivosDeArrecadacao()]);
   await aguardarLeitura(page);
 }
+/** Copia a pasta para dentro de OneDrive/Negociação (OPFS), grava a raiz no banco da Central de links e reabre o painel. */
+async function abrirPelaCentral(page, dir) {
+  const arquivos = [];
+  const anda = (d, pre) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) anda(path.join(d, e.name), pre + e.name + '/'); else arquivos.push([pre + e.name, fs.readFileSync(path.join(d, e.name)).toString('base64')]); } };
+  anda(dir, '');
+  await page.evaluate(async (lista) => {
+    const raiz = await (await navigator.storage.getDirectory()).getDirectoryHandle('OneDrive', { create: true });
+    await raiz.getDirectoryHandle('Outro painel', { create: true });
+    for (const [caminho, b64] of lista) {
+      const partes = ['Negociação', ...caminho.split('/')], nome = partes.pop();
+      let d = raiz;
+      for (const p of partes) d = await d.getDirectoryHandle(p, { create: true });
+      const w = await (await d.getFileHandle(nome, { create: true })).createWritable();
+      await w.write(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
+      await w.close();
+    }
+    await new Promise((ok, erro) => {
+      const r = indexedDB.open('aguas_central_pasta', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('pasta');
+      r.onerror = () => erro(r.error);
+      r.onsuccess = () => { const tx = r.result.transaction('pasta', 'readwrite'); tx.objectStore('pasta').put(raiz, 'raiz'); tx.oncomplete = () => { r.result.close(); ok(); }; };
+    });
+  }, arquivos);
+  await page.reload();
+}
 async function filtrarDiaDoPrint(page) {
   await page.selectOption('#f-mes', '2026-09');
   await page.selectOption('#f-data', '2026-09-29');
 }
 
-test('sem dados: cartões vazios e um único botão Conectar pasta (o do cabeçalho)', async () => {
+test('sem dados: cartões vazios e sem botão de conectar pasta (ela vem da Central de links)', async () => {
   const page = await abrir();
   assert.equal(await kpi(page, 'total'), '—');
   assert.equal(await kpi(page, 'valTotal'), '—');
-  assert.match(limpa(await page.textContent('[data-painel="comercial"]')), /Conecte a pasta para ver os dados/);
+  assert.match(limpa(await page.textContent('[data-painel="comercial"]')), /Carregue a pasta para ver os dados/);
   assert.equal(await page.isDisabled('#f-frente'), true);
-  assert.match(limpa(await page.textContent('[data-acao="pasta"]')), /Conectar pasta/);
-  // pedidos do usuário (16/10/2026): título só "Negociação" e o botão Conectar pasta só no cabeçalho
+  assert.match(limpa(await page.textContent('[data-acao="pasta"]')), /Atualizar/);
+  await page.waitForFunction(() => /Nenhuma pasta conectada na Central de links ainda/.test(document.querySelector('[data-aviso]')?.textContent || ''));
+  // pedido do usuário (16/10/2026): título só "Negociação". Pedido de 30/12/2026: a pasta é conectada só na Central de links
   assert.equal(limpa(await page.textContent('h1')), 'Negociação');
   assert.equal(await page.title(), 'Negociação');
-  assert.equal(await page.getByRole('button', { name: 'Conectar pasta' }).count(), 1, 'sem botão repetido no corpo da página');
+  assert.equal(await page.getByRole('button', { name: /Conectar pasta|Trocar pasta/ }).count(), 0);
+  assert.equal(await page.locator('input[webkitdirectory]').count(), 0);
   assert.equal(await page.locator('[data-vazio]').count(), 0);
   semErros(page);
   await page.context().close();
@@ -354,8 +381,9 @@ test('lê a pasta inteira (com subpasta) e ignora o que não é do painel, como 
     // arquivo de atividades numa subpasta (1 negociação em 29/09): tem de entrar
     fs.mkdirSync(path.join(pasta, 'De Janeiro a Setembro'));
     fs.copyFileSync(path.join(CASOS, 'varias_abas.xlsx'), path.join(pasta, 'De Janeiro a Setembro', 'Atividades-INTERIOR_01_09_26.xlsx'));
-    await page.setInputFiles('input[data-entrada="pasta"]', pasta);
+    await abrirPelaCentral(page, pasta);
     await aguardarLeitura(page);
+    assert.match(await page.textContent('#dadosAtualizados'), /^Dados atualizados em \d{2}\/\d{2}\/\d{4} às \d{2}:\d{2}$/);
     await page.selectOption('#f-mes', '2026-09');
     assert.equal(await kpi(page, 'principal'), '128', '124 do dia + 3 do dia 28 + 1 da subpasta; o Termos (2) ficou de fora');
     // nada pede ação: nenhum aviso na tela; o resumo fica em "Detalhes da leitura", no rodapé, recolhido
@@ -367,7 +395,7 @@ test('lê a pasta inteira (com subpasta) e ignora o que não é do painel, como 
     assert.match(detalhes, /Cluster: 129 matrículas de 1 arquivo/);
     assert.match(detalhes, /Ignorados \(sem "Atividade" nem "Cluster" no nome\): Termos de Janeiro a Agosto\.xlsx\./);
     assert.match(detalhes, /7 atividades de recursos sem setor/);
-    assert.match(limpa(await page.textContent('[data-rodape]')), /Fonte: neg-pasta-/);
+    assert.match(limpa(await page.textContent('[data-rodape]')), /Fonte: Negociação · Pasta do painel encontrada: Negociação — lendo só ela/);
     semErros(page);
   } finally {
     fs.rmSync(pasta, { recursive: true, force: true });
@@ -513,7 +541,7 @@ test('arrecadação: a pasta é lida com a subpasta "Arrecadacao"; só os .csv d
     fs.copyFileSync(path.join(ARRECADACAO, 'arrecadacao_acumulada.csv'), path.join(dentro, 'acumulada', 'jan-set.csv')); // pela pasta
     fs.copyFileSync(path.join(ARRECADACAO, 'arrecadacao_diaria.csv'), path.join(dentro, 'diaria.csv'));
     fs.copyFileSync(path.join(ARRECADACAO, 'arrecadacao_diaria.csv'), path.join(pasta, 'Outro assunto.csv')); // fora da regra: nem é aberto
-    await page.setInputFiles('input[data-entrada="pasta"]', pasta);
+    await abrirPelaCentral(page, pasta);
     await aguardarLeitura(page);
     await filtrarDiaDoPrint(page);
     assert.equal(await kpi(page, 'valTotal'), 'R$ 1.575');

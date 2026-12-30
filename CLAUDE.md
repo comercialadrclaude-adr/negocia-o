@@ -17,8 +17,8 @@ repositório. **Toda mudança de código precisa de `npm run publicar` no mesmo 
 
 ## Como trabalhar com o usuário
 
-- O cabeçalho mostra **só o nome "Negociação"** e **o botão Conectar pasta existe uma vez só, no cabeçalho**
-  (pedidos do usuário, 16/10/2026): não recoloque subtítulo, selo, os quatro quadrinhos de apresentação nem
+- O cabeçalho mostra **só o nome "Negociação" e, embaixo, a data do arquivo mais recente carregado**, e **não há botão Conectar
+  pasta: a pasta vem da Central de links** (`lib/pasta-do-painel.js`; pedidos do usuário, 16/10 e 30/12/2026): não recoloque subtítulo, selo, os quatro quadrinhos de apresentação nem
   um cartão com outro botão no corpo da página.
 - **Painéis de baixo** (pedidos do usuário, 16/10/2026): os **quatro painéis em tela cheia, um embaixo do outro, nesta
   ordem: Negociações Comercial, Top 10 Negociações, Negociação x Cidade e Motivo da não Execução** (cada um com a
