@@ -10,6 +10,8 @@ const eslintConfig = defineConfig([
     // Default ignores of eslint-config-next:
     ".next/**",
     "out/**",
+    // Painel compilado que o GitHub Pages publica (npm run publicar).
+    "_next/**",
     "public/vendor/**",
     "next-env.d.ts",
   ]),
