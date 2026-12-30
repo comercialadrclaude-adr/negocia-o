@@ -11,7 +11,9 @@ Painel das negociações do Interior por **frente de serviço e cluster**: a ver
 5 de valor, Negociações Comercial (cluster › frente › recurso), Top 10, Negociação x Cidade e Motivo da não
 Execução. Mesma stack do Painel Executivo (`analistafjp-design/painel-executivo`) e jeito do Pós-Corte
 (`analistafjp-design/pos-corte`): TypeScript, Next.js (export estático), React, Tailwind, shadcn/ui, Recharts.
-Hospedagem: **GitHub Pages**.
+Hospedagem: **GitHub Pages**, pela **raiz da `main`** (pedido do usuário, 30/12/2026): o painel compilado fica na raiz do
+repositório. **Toda mudança de código precisa de `npm run publicar` no mesmo PR**, senão o site não muda. Não troque para
+"GitHub Actions" sem o usuário pedir.
 
 ## Como trabalhar com o usuário
 
@@ -71,8 +73,8 @@ Hospedagem: **GitHub Pages**.
   mesclar. Não precisa me perguntar novamente! Grave isso.") e vale para qualquer sessão. Mescle quando o check
   `build-and-test` do **último commit** estiver `success`, não houver conflito e não houver pergunta sua em aberto
   ao usuário sobre aquele PR. Antes, tire o PR do modo draft e faça **squash merge com `expectedHeadSha`** (os 40
-  caracteres do commit). Depois, **avise o usuário o que foi mesclado** e confira a publicação (os runs "Publicar no
-  GitHub Pages" e "CI" da `main`). Check vermelho, conflito ou dúvida sobre o pedido: **não mescle**.
+  caracteres do commit). Depois, **avise o usuário o que foi mesclado** e confira a publicação (os runs
+  "pages build and deployment" e "CI" da `main`). Check vermelho, conflito ou dúvida sobre o pedido: **não mescle**.
 - Nunca diga que algo foi publicado sem conferir; deixe claro se você não abriu o site.
 
 ## Regras que não podem ser quebradas

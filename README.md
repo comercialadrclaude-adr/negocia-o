@@ -146,7 +146,9 @@ tests/               core.test.mjs (regras) e ui.test.mjs (tela)
 
 ## Publicar (GitHub Pages)
 
-O site é estático e não tem dados. O workflow `.github/workflows/deploy-pages.yml` publica a cada envio para
-a `main`. Ajuste único no GitHub: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
-O endereço fica `https://analistafjp-design.github.io/negocia-o/`. Para o botão no Hub de Painéis, coloque esse
-endereço em `docs/paineis.js` do repositório `hub-de-paineis`.
+O site é estático e não tem dados. O GitHub Pages publica a **raiz da `main`** (Settings → Pages → Build and
+deployment → Source: **Deploy from a branch** → `main` → `/ (root)`), onde fica o painel **já compilado**:
+`index.html`, `404.html`, `favicon.svg`, `_next/` e `.nojekyll`. Não edite esses arquivos à mão.
+
+**Depois de mudar o código, rode `npm run publicar`** (compila e atualiza a raiz) e envie tudo junto para a `main`;
+sem isso, o site continua na versão anterior. Endereço: `https://comercialadrclaude-adr.github.io/negocia-o/`.
