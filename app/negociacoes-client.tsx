@@ -340,7 +340,7 @@ export default function NegociacoesClient() {
             </div>
           </div>
           <div className="grid w-full min-w-0 grid-cols-1 gap-2 sm:grid-cols-2 xl:flex xl:w-auto xl:flex-wrap xl:items-center">
-            <div className="mr-2 min-w-0 text-xs text-white/60">
+            <div className="mr-2 min-w-0 text-xs text-white/60 empty:hidden sm:col-span-2">
               {leituraEm ? <p data-ultima-leitura>Atualizado às {hhmmss(leituraEm)}</p> : null}
               {fonte?.modo === "handle" && verificadaEm ? <p className="text-[11px] text-white/45">Verificação automática a cada 60 s</p> : null}
             </div>
